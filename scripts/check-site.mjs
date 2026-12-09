@@ -99,7 +99,33 @@ if (/<circle/.test(favicon)) {
   process.exit(1);
 }
 
-const leaked = banned.filter(([, re]) => re.test(page)).map(([name]) => name);
+// Notepad is released, so its App Store link is allowed: the card button
+// (https://apps.apple.com/app/id6799138197, labelled "Download on the App Store")
+// and the matching JSON-LD installUrl. Any other store link is still banned.
+const notepadCard = html.match(
+  /<article class="app-card" data-app="lazy-mans-reminders"[\s\S]*?<\/article>/,
+);
+const notepadJsonLd = html.match(
+  /\{\s*"@type": "SoftwareApplication",\s*"name": "Notepad"[\s\S]*?\n {10}\}/,
+);
+const allowedNotepadAppStore = [
+  '<a class="btn btn-ghost" href="https://apps.apple.com/app/id6799138197">Download on the App Store</a>',
+];
+const allowedNotepadInstallUrl = '"installUrl": "https://apps.apple.com/app/id6799138197"';
+let scanPage = page;
+if (notepadCard) {
+  let card = notepadCard[0];
+  for (const allowed of allowedNotepadAppStore) card = card.replace(allowed, "");
+  scanPage = scanPage.replace(notepadCard[0], card);
+}
+if (notepadJsonLd) {
+  scanPage = scanPage.replace(
+    notepadJsonLd[0],
+    notepadJsonLd[0].replace(allowedNotepadInstallUrl, ""),
+  );
+}
+
+const leaked = banned.filter(([, re]) => re.test(scanPage)).map(([name]) => name);
 if (leaked.length) {
   console.error("Banned store or outbound CTA still present:", leaked.join(", "));
   process.exit(1);
